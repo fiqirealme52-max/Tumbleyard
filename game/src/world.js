@@ -67,10 +67,13 @@ function spawnCrate(w) {
 }
 
 function seedFreeYard(w) {
-  // A few starter parts so free play never opens on an empty yard.
-  placeBody(w, 'ball', 300, 300);
-  placeBody(w, 'crate', 900, 560);
-  placeBody(w, 'crate', 940, 560);
+  // A few starter parts so free play never opens on an empty yard — kept
+  // tidy and on the ground: a ball at rest (was mid-air at 300,300, where
+  // it fell and rolled away reading as dumped), a stacked pair of crates,
+  // a balloon overhead.
+  placeBody(w, 'ball', 300, 584);
+  placeBody(w, 'crate', 900, 580);
+  placeBody(w, 'crate', 900, 540);
   placeBody(w, 'balloon', 1050, 300);
   w.scrap = START_SCRAP; // starter parts are free
 }
