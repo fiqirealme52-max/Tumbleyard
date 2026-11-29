@@ -21,13 +21,27 @@ const CLOUDS = [
 export function render(ctx, w, input, opts = {}) {
   ctx.save();
   if (w.shake > 0) ctx.translate((Math.random() - 0.5) * w.shake, (Math.random() - 0.5) * w.shake);
+  // Per-shot camera: opts.camera = { x, y, w } in field coords (16:9, height
+  // derived). The world rect maps onto the full canvas, so a staged shot can
+  // frame its action tight instead of leaving two-thirds empty sky.
+  if (opts.camera) {
+    const cam = opts.camera;
+    const ch = (cam.w * FIELD.H) / FIELD.W;
+    const s = FIELD.W / cam.w;
+    ctx.translate(FIELD.W / 2, FIELD.H / 2);
+    ctx.scale(s, s);
+    ctx.translate(-(cam.x + cam.w / 2), -(cam.y + ch / 2));
+  }
   drawSky(ctx, w);
   drawYard(ctx, w);
   drawParts(ctx, w);
+  // Pad labels last, on top of the beams — a leaning tower used to bury
+  // them ("Fo"/"Pa") under its own wreckage.
+  drawPadLabels(ctx, w);
   drawParticles(ctx, w);
   drawGhost(ctx, w, input);
-  drawGoalCard(ctx, w);
   ctx.restore();
+  drawGoalCard(ctx, w);
   drawHUD(ctx, w);
   if (opts.showFeats) drawFeats(ctx, w);
   if (w.screen === 'title') drawTitle(ctx, w);
@@ -120,9 +134,9 @@ function drawYard(ctx, w) {
       ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(pad.label, pad.x, pad.y + 26);
   }
+  // (Pad labels are drawn by drawPadLabels, after the parts, so a collapsed
+  // tower can never bury them.)
   // Tower flag line.
   if (w.mode === 'tower') {
     ctx.strokeStyle = w.flagReached ? '#7ddc7d' : '#ffb347';
@@ -140,13 +154,22 @@ function drawYard(ctx, w) {
     ctx.fillStyle = 'rgba(125,220,125,0.12)';
     ctx.beginPath(); ctx.arc(FIELD.RING.x, FIELD.RING.y, FIELD.RING.r, 0, 7); ctx.fill();
     ctx.fillStyle = '#7ddc7d'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('SKY RING', FIELD.RING.x, FIELD.RING.y - FIELD.RING.r - 10);
+    // Label sits INSIDE the ring: above it, a tight shot camera puts the
+    // text under the HUD bar, where it bled through as ghost text.
+    ctx.fillText('SKY RING', FIELD.RING.x, FIELD.RING.y + 6);
   }
   // Gap labels.
   if (w.mode === 'gap') {
     ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('▼ THE PIT ▼', 640, FIELD.PIT_Y + 26);
   }
+}
+
+// Hazard-pad labels, drawn after the parts so they stay readable even
+// when a collapsed tower falls across them.
+function drawPadLabels(ctx, w) {
+  ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+  for (const pad of FIELD.PADS) ctx.fillText(pad.label, pad.x, pad.y + 26);
 }
 
 function drawParts(ctx, w) {
@@ -169,13 +192,32 @@ function drawParts(ctx, w) {
     }
     ctx.strokeStyle = st.color; ctx.lineWidth = st.width; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(L.a.x, L.a.y); ctx.lineTo(L.b.x, L.b.y); ctx.stroke();
+    // Unit perpendicular, for grain / edge highlights.
+    const ldx = L.b.x - L.a.x, ldy = L.b.y - L.a.y;
+    const llen = Math.hypot(ldx, ldy) || 1;
+    const px = -ldy / llen, py = ldx / llen;
     if (L.mat === 'wood' || L.mat === 'plank') {
       ctx.strokeStyle = st.dark; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(L.a.x, L.a.y); ctx.lineTo(L.b.x, L.b.y); ctx.stroke();
+      // Wood grain: two faint fibres flanking the centre line, so beams
+      // read as timber, not flat vector bars.
+      ctx.strokeStyle = 'rgba(125,82,39,0.55)'; ctx.lineWidth = 1;
+      for (const off of [-2.5, 2.5]) {
+        ctx.beginPath();
+        ctx.moveTo(L.a.x + px * off, L.a.y + py * off);
+        ctx.lineTo(L.b.x + px * off, L.b.y + py * off);
+        ctx.stroke();
+      }
     }
     if (L.mat === 'steel') {
       ctx.fillStyle = st.light;
       ctx.beginPath(); ctx.arc(L.a.x, L.a.y, 2.5, 0, 7); ctx.arc(L.b.x, L.b.y, 2.5, 0, 7); ctx.fill();
+      // Brushed top edge.
+      ctx.strokeStyle = 'rgba(169,189,209,0.7)'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(L.a.x - px * 2, L.a.y - py * 2);
+      ctx.lineTo(L.b.x - px * 2, L.b.y - py * 2);
+      ctx.stroke();
     }
     if (L.mat === 'glass') {
       ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
