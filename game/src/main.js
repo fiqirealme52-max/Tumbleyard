@@ -136,7 +136,9 @@ if (shot) {
   world.screen = 'build';
   titleOverlay.classList.add('hidden');
   stageShot(world, input, shot);
-  render(ctx, world, input, { showFeats: shot === 'sandbox' });
+  // Feats panel is never opened for a shot: it ate the right third of the
+  // free-play frame. The per-shot camera (if any) frames the action.
+  render(ctx, world, input, { showFeats: false, camera: world.camera || null });
   syncToolbar();
   window.__shotReady = true;
   shotDone = true;
