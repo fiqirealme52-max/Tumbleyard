@@ -4,6 +4,7 @@
 // FIXED number of 1/60 s steps — same seed, same frame, every time.
 import { FIELD } from './config.js';
 import { resetWorld, placeLink, placeBody, setPlaying, stepWorld, unlockFeat } from './world.js';
+import { makePoint, makeLink } from './physics.js';
 
 // Cover tower — deliberately UNANCHORED: columns at x=530/750, 30 px clear
 // of the pads (560/720, outside the 26 px snap), so the quake folds it.
@@ -51,11 +52,12 @@ export function buildBridge(w) {
   placeLink(w, 550, 600, 610, 760, 'wood'); // bay 1 diagonal
   placeLink(w, 610, 760, 670, 600, 'wood'); // bay 2 diagonal, zigzag
   placeLink(w, 670, 600, 700, 600, 'plank');
-  // Spare parts waiting beside the START pad.
-  placeBody(w, 'ball', 350, 584);
-  placeBody(w, 'crate', 300, 580);
-  placeBody(w, 'crate', 340, 580);
-  placeBody(w, 'balloon', 380, 420);
+  // Spare parts waiting beside the START pad — kept inside the shot-2
+  // camera frame (x 320..880), not scattered off to the left.
+  placeBody(w, 'ball', 335, 584);
+  placeBody(w, 'crate', 370, 580);
+  placeBody(w, 'crate', 410, 580);
+  placeBody(w, 'balloon', 390, 520); // low, clear of the goal card (at 470 it hid behind the card)
 }
 
 // Lifter: two balloons ABOVE the crate on wood struts (strut ends aimed at
@@ -73,39 +75,59 @@ export function buildLifter(w) {
   placeLink(w, 680, 520, 640, 580, 'wood'); // rocket -> crate
 }
 
-// Free-play chaos: wrecking ball vs glass wall, tethered balloons, domino
-// crates, a rocket cart, balls bouncing.
+// Free-play: ONE coherent build, not a scatter. A finished trestle bridge
+// across the gap, a rocket cart mid-crossing on its deck, balloons over the
+// yard, a steel tower with a crate on top + a crate stack on the far side.
+// No dangling ropes: the old wrecking-ball rope ended in a FREE joint, not
+// the ball, so it swung as a stray diagonal line across the left of the
+// frame. No loose balls / domino row / bomb lying around.
 export function buildSandbox(w) {
-  // Glass wall with wood buttresses, wrecking ball on a rope.
-  for (let i = 0; i < 3; i++) {
-    placeLink(w, 500, 600 - i * 55, 500, 600 - (i + 1) * 55, 'glass');
-    placeLink(w, 500, 600 - i * 55, 560, 600 - i * 55, 'wood');
+  // Full trestle bridge, pad to pad (same recipe as buildBridge, extended).
+  const deck = [430, 460, 490, 520, 550, 580, 610, 640, 670, 700, 730, 760, 790, 820, 850];
+  for (let i = 0; i < deck.length - 1; i++) {
+    placeLink(w, deck[i], 600, deck[i + 1], 600, 'plank');
   }
-  placeLink(w, 560, 600, 500, 435, 'wood');
-  // Wrecking ball on a rope, hung from a PINNED anchor joint (a free joint
-  // would just fall — the rope needs something to swing from).
-  const ropeLink = placeLink(w, 340, 300, 460, 430, 'rope');
-  if (ropeLink) ropeLink.a.pinned = true;
-  placeBody(w, 'ball', 460, 440);
-  // Domino crates.
-  for (let i = 0; i < 5; i++) placeBody(w, 'crate', 700 + i * 46, 580);
-  placeBody(w, 'ball', 660, 560);
-  // Balloons lifting a plank.
-  placeBody(w, 'balloon', 850, 380);
-  placeBody(w, 'balloon', 950, 360);
-  placeLink(w, 850, 380, 900, 520, 'rope');
-  placeLink(w, 950, 360, 900, 520, 'rope');
-  placeLink(w, 860, 520, 940, 520, 'plank');
-  // Rocket cart + loose balls.
-  placeBody(w, 'wheel', 180, 584);
-  placeBody(w, 'wheel', 228, 584);
-  placeBody(w, 'rocket', 204, 540);
-  placeBody(w, 'ball', 1100, 300);
-  placeBody(w, 'ball', 1150, 200);
-  placeBody(w, 'bomb', 1000, 584);
+  const posts = [550, 610, 670, 730];
+  for (const x of posts) {
+    placeLink(w, x, 600, x, 700, 'wood');
+    placeLink(w, x, 700, x, 760, 'wood');
+  }
+  placeLink(w, 520, 600, 550, 760, 'wood'); // end diagonal, pit-edge joint
+  placeLink(w, 550, 600, 610, 760, 'wood'); // bay 1 diagonal
+  placeLink(w, 610, 760, 670, 600, 'wood'); // bay 2 diagonal, zigzag
+  placeLink(w, 670, 600, 730, 760, 'wood'); // bay 3 diagonal
+  placeLink(w, 730, 760, 760, 600, 'wood'); // end diagonal, pit-edge joint
+  // Rocket cart mid-crossing on the deck: two motor wheels + steel chassis
+  // (built directly, like spawnCart, so the link joins the wheels
+  // themselves) + a rocket on a steel mast triangle above it.
+  const w1 = makePoint({ x: 590, y: 586, r: 14, mass: 3, kind: 'wheel', motor: true });
+  const w2 = makePoint({ x: 638, y: 586, r: 14, mass: 3, kind: 'wheel', motor: true });
+  w1.cart = true; w2.cart = true;
+  w.points.push(w1, w2);
+  w.links.push(makeLink(w1, w2, 'steel'));
+  const rocket = makePoint({ x: 614, y: 542, r: 12, mass: 1.2, kind: 'rocket', rocket: true, fuel: 3.2 });
+  w.points.push(rocket);
+  w.links.push(makeLink(rocket, w1, 'steel'));
+  w.links.push(makeLink(rocket, w2, 'steel'));
+  // Balloons over the yard, free and rising gently — no ropes to nowhere.
+  placeBody(w, 'balloon', 560, 470);
+  placeBody(w, 'balloon', 720, 450);
+  // Steel tower on the far side, crate on top.
+  for (const x of [1010, 1070]) {
+    for (let i = 0; i < 3; i++) placeLink(w, x, 600 - i * 50, x, 600 - (i + 1) * 50, 'steel');
+  }
+  for (let i = 0; i < 4; i++) placeLink(w, 1010, 600 - i * 50, 1070, 600 - i * 50, 'wood');
+  placeLink(w, 1010, 600, 1070, 550, 'steel');
+  placeBody(w, 'crate', 1040, 430);
+  // Test weight resting on the deck, behind the cart.
+  placeBody(w, 'ball', 480, 584);
 }
 
 export function stageShot(w, input, shot) {
+  // Camera rects (field coords, { x, y, w }, 16:9) — render.js maps the
+  // rect onto the full canvas. collapse + sandbox use the full frame;
+  // build + fly are framed tight on their action (measured positions).
+  w.camera = null;
   if (shot === 'collapse') {
     resetWorld(w, 'tower');
     buildTower(w);
@@ -120,6 +142,9 @@ export function stageShot(w, input, shot) {
     input.tool = 'plank';
     input.pending = { x: 700, y: 600 };
     input.mouse = { x: 790, y: 600, inside: true };
+    // Tight on the bridge: deck + pit + cart + spares fill the frame
+    // (was: full field, action a thin band at the bottom, 2/3 empty sky).
+    w.camera = { x: 320, y: 405, w: 560 };
     stepWorld(w, 1 / 60);
   } else if (shot === 'fly') {
     resetWorld(w, 'sky');
@@ -128,9 +153,14 @@ export function stageShot(w, input, shot) {
     setPlaying(w, true);
     for (let i = 0; i < 48; i++) stepWorld(w, 1 / 60); // 0.8 s climb
     w.showFlames = true; // rockets still burn in the frozen frame
+    // Tight on the rig: probe-measured at 48 steps — ring (640,190),
+    // balloons (614/662,381), crate (639,496). (Was: full field, the rig
+    // a small cluster in the middle of empty sky.)
+    w.camera = { x: 267, y: 110, w: 747 };
   } else {
     // sandbox (default)
     resetWorld(w, 'free');
+    w.scrap = 1500; // the full bridge + tower + cart costs ~680 scrap
     buildSandbox(w);
     w.best = 1240; w.score = 1120;
     unlockFeat(w, 'collapse');
